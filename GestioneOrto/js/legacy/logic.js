@@ -117,7 +117,8 @@ function _iterableToArrayLimit(r, t) { var e = null == r ? null : "undefined" !=
   };
   L.cmpText = function (a, b) {
     return String(a).localeCompare(String(b), 'it', {
-      sensitivity: 'base'
+      sensitivity: 'base',
+      numeric: true
     });
   };
 
@@ -151,6 +152,10 @@ function _iterableToArrayLimit(r, t) { var e = null == r ? null : "undefined" !=
       piantine: d[0],
       solco: d[1]
     } : null;
+  };
+  L.giorniDiradamento = function (nome) {
+    var g = D.idx.dirada.get(String(nome || '').trim().toLowerCase());
+    return g == null ? null : g;
   };
   L.giorniTrapianto = function (nome) {
     var g = D.idx.trapianto.get(String(nome || '').trim().toLowerCase());
@@ -355,6 +360,43 @@ function _iterableToArrayLimit(r, t) { var e = null == r ? null : "undefined" !=
   };
 
   // ---------- Luoghi ----------
+  /** Attività di un orto per fascia (Da fare ora, Questa settimana, Prossimi 30 giorni, Più avanti) e, dentro, una riga per solco/contenitore. Le fasce e i luoghi vuoti non compaiono. */
+  L.righeAttivita = function (att, oggi) {
+    var fascia = function fascia(d) {
+      return d <= oggi ? 0 : L.diff(d, oggi) <= 7 ? 1 : L.diff(d, oggi) <= 30 ? 2 : 3;
+    };
+    var titoli = ['⚠️ Da fare ora', '📆 Questa settimana', '🗓️ Prossimi 30 giorni', '⏳ Più avanti'];
+    return titoli.map(function (titolo, f) {
+      var m = new Map();
+      att.filter(function (a) {
+        return fascia(a.data) === f;
+      }).forEach(function (a) {
+        var parti = a.posto.split(' · ');
+        var l = parti.length > 1 ? parti[1] : a.posto;
+        var nome = l.charAt(0).toUpperCase() + l.slice(1);
+        if (!m.has(nome)) m.set(nome, []);
+        m.get(nome).push(a);
+      });
+      var luoghi = Array.from(m.keys()).map(function (nome) {
+        return {
+          nome: nome,
+          gruppo: /^Solco \d+$/.test(nome) ? 0 : nome === 'Senza posto' ? 2 : 1,
+          attivita: m.get(nome).sort(function (a, b) {
+            return a.data < b.data ? -1 : a.data > b.data ? 1 : 0;
+          })
+        };
+      }).sort(function (a, b) {
+        return a.gruppo - b.gruppo || L.cmpText(a.nome, b.nome);
+      });
+      return {
+        titolo: titolo,
+        f: f,
+        luoghi: luoghi
+      };
+    }).filter(function (x) {
+      return x.luoghi.length;
+    });
+  };
   L.luogo = function (c, contenitore) {
     return contenitore ? {
       nome: contenitore.nome,
@@ -858,6 +900,7 @@ function _iterableToArrayLimit(r, t) { var e = null == r ? null : "undefined" !=
   L.ORIZZONTE = 90;
   L.MARGINE_RACCOLTA = 14;
   L.SOGLIA_GELO = 2;
+  L.GIORNI_PIANTINE_DELICATE = 30;
   L.quando = function (data, oggi) {
     var g = L.diff(data, oggi);
     if (g < -1) return "in ritardo di ".concat(-g, " giorni");
@@ -867,7 +910,28 @@ function _iterableToArrayLimit(r, t) { var e = null == r ? null : "undefined" !=
     return "tra ".concat(g, " giorni");
   };
   /** db: i dati; meteoDi(orto) -> previsione|null; giorniAnnaffiatura: da impostazioni */
-  L.costruisciAttivita = function (db, oggi, meteoDi, giorniAnnaffiatura) {
+  // Attività segnate come fatte o rimandate: stanno nelle impostazioni (entrano nel backup). Chiave: orto|titolo|posto.
+  L.chiaveAttivita = function (a) { return a.ortoId + '|' + a.titolo + '|' + a.posto; };
+  L.applicaStatoAttivita = function (att, set, oggi) {
+    var fatte = set.attFatte || {}, rim = set.attRimandate || {};
+    var out = [];
+    att.forEach(function (a) {
+      var k = L.chiaveAttivita(a);
+      if (fatte[k] && a.data <= L.parse(fatte[k])) return;
+      if (rim[k] && a.data < L.parse(rim[k])) { var c = Object.assign({}, a); c.data = L.parse(rim[k]); out.push(c); }
+      else out.push(a);
+    });
+    return out;
+  };
+  L.fattaAttivita = function (set, a, oggi) { set.attFatte = Object.assign({}, set.attFatte); set.attFatte[L.chiaveAttivita(a)] = L.iso(a.data > oggi ? a.data : oggi); };
+  L.rimandaAttivita = function (set, a, data) { set.attRimandate = Object.assign({}, set.attRimandate); set.attRimandate[L.chiaveAttivita(a)] = L.iso(data); };
+  L.quanteAttivitaNascoste = function (set, oggi) {
+    var lim = L.iso(L.add(oggi, -120)), ora = L.iso(oggi);
+    return Object.keys(set.attFatte || {}).filter(function (k) { return set.attFatte[k] >= lim; }).length + Object.keys(set.attRimandate || {}).filter(function (k) { return set.attRimandate[k] >= ora; }).length;
+  };
+  L.ripristinaAttivita = function (set) { set.attFatte = {}; set.attRimandate = {}; };
+
+  L.costruisciAttivita = function (db, oggi, meteoDi, giorniAnnaffiatura, intelligente) {
     oggi = new Date(oggi.getFullYear(), oggi.getMonth(), oggi.getDate());
     var out = [];
     var agg = function agg(ortoId, data, tipo, titolo, posto, coltId) {
@@ -886,11 +950,33 @@ function _iterableToArrayLimit(r, t) { var e = null == r ? null : "undefined" !=
       var _loop = function _loop() {
         var orto = _step8.value;
         var prev = meteoDi ? meteoDi(orto) : null;
+        var clima = L.clima(orto);
         var gelo = prev ? L.sortBy(prev.giorni.filter(function (g) {
           return g.data > oggi && g.tMin <= L.SOGLIA_GELO;
         }), function (g) {
           return g.data.getTime();
         })[0] : null;
+        // Prima serie di notti consecutive con gelo previsto (da oggi in poi): serve a dire quando coprire e quando scoprire. Solo oggi = notte già passata.
+        var freddi = prev ? L.sortBy(prev.giorni.filter(function (g) {
+          return g.data >= oggi && g.tMin <= L.SOGLIA_GELO;
+        }), function (g) {
+          return g.data.getTime();
+        }) : [];
+        var ondata = null;
+        if (freddi.length) {
+          var fineGelo = freddi[0].data;
+          var minimaGelo = freddi[0].tMin;
+          for (var ig = 1; ig < freddi.length; ig++) {
+            if (L.diff(freddi[ig].data, fineGelo) !== 1) break;
+            fineGelo = freddi[ig].data;
+            minimaGelo = Math.min(minimaGelo, freddi[ig].tMin);
+          }
+          if (!(L.diff(freddi[0].data, oggi) === 0 && L.diff(fineGelo, oggi) === 0)) ondata = {
+            inizio: freddi[0].data,
+            fine: fineGelo,
+            minima: minimaGelo
+          };
+        }
         var oggetti = new Map(db.oggetti.filter(function (o) {
           return o.ortoId === orto.id;
         }).map(function (o) {
@@ -916,9 +1002,10 @@ function _iterableToArrayLimit(r, t) { var e = null == r ? null : "undefined" !=
         } finally {
           _iterator9.f();
         }
-        var _iterator0 = _createForOfIteratorHelper(db.coltivazioni.filter(function (x) {
-            return x.ortoId === orto.id;
-          })),
+        var coltOrto = db.coltivazioni.filter(function (x) {
+          return x.ortoId === orto.id;
+        });
+        var _iterator0 = _createForOfIteratorHelper(coltOrto),
           _step0;
         try {
           var _loop2 = function _loop2() {
@@ -931,7 +1018,18 @@ function _iterableToArrayLimit(r, t) { var e = null == r ? null : "undefined" !=
             var messa = L.parse(c.data);
             var giorniRacc = cat ? L.giorniAlRaccolto(c) : 0;
             var annaffia = L.add(L.parse(c.ultimaAnn) || messa, giorniAnnaffiatura);
-            agg(orto.id, annaffia > messa ? annaffia : messa, 'annaffia', "💧 Annaffia ".concat(c.verdura), posto, c.id);
+            var quandoAnn = annaffia > messa ? annaffia : messa;
+            // Con l'annaffiatura intelligente (come nei promemoria) conta il meteo: la pioggia caduta o prevista la fa slittare, il caldo la anticipa.
+            if (intelligente) {
+              var apertoAnn = !(cont && L.tipo(cont.tipo).coperto);
+              for (var gAnn = messa > oggi ? messa : oggi; L.diff(gAnn, oggi) <= 14; gAnn = L.add(gAnn, 1)) {
+                if (L.valutaAnnaffiatura(c, gAnn, L.intervalloBase(c.verdura), apertoAnn, prev).annaffiare) {
+                  quandoAnn = gAnn;
+                  break;
+                }
+              }
+            }
+            agg(orto.id, quandoAnn, 'annaffia', "💧 Annaffia ".concat(c.verdura), posto, c.id);
             var piano = L.piano(c.verdura);
             if (piano) {
               var conc = db.trattVerdura.filter(function (t) {
@@ -947,6 +1045,7 @@ function _iterableToArrayLimit(r, t) { var e = null == r ? null : "undefined" !=
             var gT = L.giorniTrapianto(c.verdura);
             if (inVaschetta && !c.trapiantata && gT != null) agg(orto.id, L.add(messa, gT), 'trapianta', "🌿 Trapianta ".concat(c.verdura), posto, c.id);
             if (cat && !raccolte.has(c.id)) agg(orto.id, L.add(messa, giorniRacc), 'raccogli', "".concat(emoji, " Raccogli ").concat(c.verdura), posto, c.id);
+            var rimossaPerGelo = false;
             if (cat && !cat.perenne) {
               var dur = D.idx.durata.get(c.verdura.trim().toLowerCase());
               var fine = L.add(messa, giorniRacc + (dur != null ? dur : L.MARGINE_RACCOLTA));
@@ -960,8 +1059,43 @@ function _iterableToArrayLimit(r, t) { var e = null == r ? null : "undefined" !=
               if (gelo && !coperta && matura && L.sensibileGelo(c.verdura) && L.add(gelo.data, -1) < fine) {
                 fine = L.add(gelo.data, -1);
                 motivo = "gelo previsto il ".concat(L.fmtDM(gelo.data), " (").concat(Math.round(gelo.tMin), " °C): la pianta non lo regge");
+                rimossaPerGelo = true;
               }
               agg(orto.id, fine > messa ? fine : messa, 'rimuovi', "🗑️ Rimuovi ".concat(c.verdura), "".concat(posto, " · ").concat(motivo), c.id);
+            }
+
+            // Gelo: copri la sera prima della prima notte fredda e scopri il mattino dell'ultima (solo all'aperto; non se la pianta viene già rimossa per il gelo).
+            var allAperto = !(cont && L.tipo(cont.tipo).coperto);
+            if (ondata && allAperto && !rimossaPerGelo && messa <= ondata.inizio && (L.sensibileGelo(c.verdura) || L.diff(ondata.inizio, messa) < L.GIORNI_PIANTINE_DELICATE)) {
+              var prima = L.add(ondata.inizio, -1);
+              agg(orto.id, prima > oggi ? prima : oggi, 'copri', "🧣 Copri ".concat(c.verdura), "".concat(posto, " · gelo previsto il ").concat(L.fmtDM(ondata.inizio), " (").concat(Math.round(ondata.minima), " °C): tessuto non tessuto o telo"), c.id);
+              agg(orto.id, ondata.fine, 'scopri', "🌤️ Scopri ".concat(c.verdura), "".concat(posto, " · finito il gelo"), c.id);
+            }
+
+            // Struttura (tutore, canne…) per le verdure che crescono in altezza, finché non ne è registrata una e la pianta non è ancora matura.
+            var sugg = L.suggerimentoStruttura(c.verdura);
+            var dataStruttura = L.dataAvvisoStruttura(c, db.trattVerdura);
+            if (sugg && dataStruttura && !inVaschetta && L.diff(oggi, messa) < giorniRacc) agg(orto.id, dataStruttura, 'struttura', "🏗️ ".concat(sugg.struttura, " per ").concat(c.verdura), posto, c.id);
+
+            // Diradamento: solo per la semina diretta (non in vaschetta, non trapiantata). Si propone nelle due settimane dopo la data prevista, poi si dà per fatto.
+            var gD = L.giorniDiradamento(c.verdura);
+            if (!inVaschetta && !c.trapiantata && gD != null) {
+              var dataDirada = L.add(messa, gD);
+              if (L.diff(oggi, dataDirada) <= 14) {
+                var dist = L.distanze(c.verdura);
+                agg(orto.id, dataDirada, 'dirada', "✂️ Dirada ".concat(c.verdura), "".concat(posto).concat(dist ? " \xB7 lascia ".concat(dist.piantine, " cm fra le piantine") : ''), c.id);
+              }
+            }
+
+            // Scerbatura: ogni 3 settimane dalla messa a dimora (a partire dalla prossima, mai in ritardo), solo nei prossimi 7 giorni,
+            // durante il ciclo della pianta (le perenni sempre) e non d'inverno.
+            if (!inVaschetta) {
+              var passati = Math.max(L.diff(oggi, messa), 0);
+              var prossima = L.add(messa, Math.ceil(passati / 21) * 21);
+              if (L.diff(prossima, messa) === 0) prossima = L.add(messa, 21);
+              var meseScerba = (prossima.getMonth() + (clima.sud ? 6 : 0)) % 12 + 1;
+              var nelCiclo = !cat || cat.perenne || L.diff(prossima, messa) <= giorniRacc + L.MARGINE_RACCOLTA;
+              if (L.diff(prossima, oggi) <= 7 && nelCiclo && [12, 1, 2].indexOf(meseScerba) < 0) agg(orto.id, prossima, 'scerba', "🌾 Scerba ".concat(c.verdura), posto, c.id);
             }
           };
           for (_iterator0.s(); !(_step0 = _iterator0.n()).done;) {
@@ -971,6 +1105,32 @@ function _iterableToArrayLimit(r, t) { var e = null == r ? null : "undefined" !=
           _iterator0.e(err);
         } finally {
           _iterator0.f();
+        }
+
+        // Semina: all'inizio di ogni mese dei prossimi 90 giorni, le verdure che da quel mese si possono seminare e per cui l'orto ha un posto adatto
+        // (per il mese in corso, tutte quelle seminabili oggi). Una sola attività per orto e mese.
+        var oggettiOrto = Array.from(oggetti.values());
+        if (L.haPosti(orto, coltOrto, oggettiOrto)) {
+          var _loop3 = function _loop3(m) {
+            var primo = m === 0 ? oggi : new Date(oggi.getFullYear(), oggi.getMonth() + m, 1);
+            var mese = primo.getMonth() + 1;
+            var mesePrima = L.add(primo, -1).getMonth() + 1;
+            var nuove = D.CATALOGO.filter(function (v) {
+              return L.siPuoSeminare(v, clima, mese) && (m === 0 || !L.siPuoSeminare(v, clima, mesePrima));
+            });
+            if (L.isBalcone(orto)) nuove = nuove.filter(function (v) {
+              return L.adattaBalcone(v.nome, orto);
+            });
+            var proposte = L.proponi(nuove, orto, coltOrto, oggettiOrto, db.abbinamenti).map(function (p) {
+              return p.titolo;
+            });
+            if (!proposte.length) return;
+            var elenco = proposte.slice(0, 6).join(', ') + (proposte.length > 6 ? " e altre ".concat(proposte.length - 6) : '');
+            agg(orto.id, primo, 'semina', "🌱 Semina ".concat(elenco), "".concat(orto.nome, " \xB7 semine"), null);
+          };
+          for (var m = 0; m < 3; m++) {
+            _loop3(m);
+          }
         }
       };
       for (_iterator8.s(); !(_step8 = _iterator8.n()).done;) {

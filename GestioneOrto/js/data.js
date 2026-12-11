@@ -255,13 +255,19 @@
     Carota: 0.1, Cipolla: 0.15, Aglio: 0.05, Cavolfiore: 1.0,
   };
 
+  // Giorni dalla semina diretta al diradamento, per le verdure che si diradano.
+  D.GIORNI_DIRADAMENTO = {
+    Carota: 25, Ravanello: 12, Rucola: 15, Spinaci: 20, Bietola: 25, Barbabietola: 25, Rapa: 20, 'Cime di rapa': 20, 'Cavolo rapa': 25,
+    Prezzemolo: 35, Finocchio: 25, Coriandolo: 15, Aneto: 20, Valerianella: 25, Lattuga: 20, Mais: 20,
+  };
+
   D.MESI = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
   D.MESI_LUNGHI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
 
   // Indice case-insensitive per le mappe sopra
   const idx = (o) => { const m = new Map(); Object.keys(o).forEach((k) => m.set(k.toLowerCase(), o[k])); return m; };
   D.idx = {
-    distanze: idx(D.DISTANZE), trapianto: idx(D.GIORNI_TRAPIANTO), intervalli: idx(D.INTERVALLI), durata: idx(D.DURATA_PRODUZIONE),
+    distanze: idx(D.DISTANZE), trapianto: idx(D.GIORNI_TRAPIANTO), dirada: idx(D.GIORNI_DIRADAMENTO), intervalli: idx(D.INTERVALLI), durata: idx(D.DURATA_PRODUZIONE),
     piani: idx(D.PIANI_CONCIME), compagnia: idx(D.COMPAGNIA), famiglie: idx(D.FAMIGLIE), profili: idx(D.PROFILI),
     prodotti: idx(D.PRODOTTI_PREZZI), peso: idx(D.PESO_MEDIO_KG), gelo: new Set(D.SENSIBILI_GELO.map((s) => s.toLowerCase())),
     catalogo: new Map(D.CATALOGO.map((v) => [v.nome.toLowerCase(), v])),

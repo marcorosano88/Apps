@@ -518,6 +518,25 @@
     Aglio: 0.05,
     Cavolfiore: 1.0
   };
+  // Giorni dalla semina diretta al diradamento, per le verdure che si diradano.
+  D.GIORNI_DIRADAMENTO = {
+    Carota: 25,
+    Ravanello: 12,
+    Rucola: 15,
+    Spinaci: 20,
+    Bietola: 25,
+    Barbabietola: 25,
+    Rapa: 20,
+    'Cime di rapa': 20,
+    'Cavolo rapa': 25,
+    Prezzemolo: 35,
+    Finocchio: 25,
+    Coriandolo: 15,
+    Aneto: 20,
+    Valerianella: 25,
+    Lattuga: 20,
+    Mais: 20
+  };
   D.MESI = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
   D.MESI_LUNGHI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
 
@@ -532,6 +551,7 @@
   D.idx = {
     distanze: idx(D.DISTANZE),
     trapianto: idx(D.GIORNI_TRAPIANTO),
+    dirada: idx(D.GIORNI_DIRADAMENTO),
     intervalli: idx(D.INTERVALLI),
     durata: idx(D.DURATA_PRODUZIONE),
     piani: idx(D.PIANI_CONCIME),

@@ -385,6 +385,20 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   }();
 
   /** Menu che si apre toccando una verdura. Ritorna true se qualcosa è cambiato. */
+  // Tocco su un'attività del calendario: segnala come fatta, rimanda oppure apri la verdura.
+  V.menuAttivita = function (a, aggiorna) {
+    var oggi = L.today();
+    var voci = [{ label: '✅ Fatto', value: 'f' }, { label: 'Rimanda di 1 giorno', value: 1 }, { label: 'Rimanda di 3 giorni', value: 3 }, { label: 'Rimanda di 1 settimana', value: 7 }, { label: 'Rimanda di 1 mese', value: 30 }];
+    if (a.coltId != null) voci.push({ label: '🌱 Apri la verdura', value: 'a' });
+    return UI.sheet(a.titolo, voci, { cancel: 'Annulla' }).then(function (s) {
+      if (s == null) return;
+      if (s === 'a') return V.menuVerdura(a.coltId);
+      if (s === 'f') L.fattaAttivita(S.set(), a, oggi); else L.rimandaAttivita(S.set(), a, L.add(oggi, s));
+      S.save();
+      aggiorna();
+    });
+  };
+
   V.menuVerdura = /*#__PURE__*/function () {
     var _ref6 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee8(coltId) {
       var c, voceVerdura, concimi, strutture, raccolti, cont, luogo, titolo, voci, s, d, i, n, _i, _i2, _i3, _t;
@@ -1774,13 +1788,17 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         var p = L.posizione(o);
         return p ? ST.leggiCache(p) : null;
       };
+      var ripristina = h('button', {
+        class: 'btn',
+        text: '↩️ Ripristina attività fatte o rimandate',
+        onclick: function onclick() { L.ripristinaAttivita(S.set()); S.save(); mostra(); }
+      });
+      root.append(ripristina);
       var mostra = function mostra() {
         var oggi = L.today();
-        var att = L.costruisciAttivita(S.db, oggi, meteoDi, S.set().annGiorni);
+        ripristina.style.display = L.quanteAttivitaNascoste(S.set(), oggi) ? '' : 'none';
+        var att = L.applicaStatoAttivita(L.costruisciAttivita(S.db, oggi, meteoDi, S.set().annGiorni, S.set().annIntelligente), S.set(), oggi);
         var oid = st.orto;
-        var fascia = function fascia(d) {
-          return d <= oggi ? '⚠️ Da fare ora' : L.diff(d, oggi) <= 7 ? '📆 Questa settimana' : L.diff(d, oggi) <= 30 ? '🗓️ Prossimi 30 giorni' : '⏳ Più avanti';
-        };
         UI.clear(lista);
         var n = 0;
         var _iterator4 = _createForOfIteratorHelper(orti.filter(function (x) {
@@ -1800,38 +1818,27 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
               text: "🌱 ".concat(o.nome, " (").concat(righe.length, ")")
             }), h('div', {
               class: 'card flush'
-            }, righe.map(function (a) {
-              return h('button', {
-                class: 'row',
-                onclick: function () {
-                  var _onclick = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee18() {
-                    return _regenerator().w(function (_context20) {
-                      while (1) switch (_context20.n) {
-                        case 0:
-                          _context20.n = 1;
-                          return V.menuVerdura(a.coltId);
-                        case 1:
-                          if (!_context20.v) {
-                            _context20.n = 2;
-                            break;
-                          }
-                        case 2:
-                          return _context20.a(2);
-                      }
-                    }, _callee18);
-                  }));
-                  function onclick() {
-                    return _onclick.apply(this, arguments);
-                  }
-                  return onclick;
-                }()
+            }, L.righeAttivita(righe, oggi).map(function (g) {
+              return [h('div', {
+                class: 'row static'
               }, h('div', {
                 class: 'row-t',
-                text: a.titolo
-              }), h('div', {
-                class: 'row-s',
-                text: "".concat(fascia(a.data), " · ").concat(L.fmt(a.data), " (").concat(L.quando(a.data, oggi), ") · ").concat(a.posto)
-              }));
+                text: g.titolo
+              })), g.luoghi.map(function (l) {
+                return h('div', {
+                  class: 'row static'
+                }, h('span', {
+                  class: 'row-t',
+                  text: l.nome + ' - '
+                }), l.attivita.map(function (a, i) {
+                  return [i ? ', ' : '', h('button', {
+                    class: 'att-link',
+                    onclick: function onclick() {
+                      V.menuAttivita(a, mostra);
+                    }
+                  }, g.f === 0 ? a.titolo : a.titolo + ' (' + L.fmtDM(a.data) + ')')];
+                }));
+              })];
             })));
           };
           for (_iterator4.s(); !(_step4 = _iterator4.n()).done;) {

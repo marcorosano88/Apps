@@ -115,8 +115,8 @@ function _arrayLikeToArray(r, a) { (null == a || a > r.length) && (a = r.length)
     return byId('orti', id);
   };
   S.orti = function () {
-    return L.sortBy(S.db.orti, function (o) {
-      return o.nome.toLowerCase();
+    return S.db.orti.slice().sort(function (a, b) {
+      return L.cmpText(a.nome, b.nome);
     });
   };
   S.addOrto = function (o) {
@@ -170,6 +170,8 @@ function _arrayLikeToArray(r, a) { (null == a || a > r.length) && (a = r.length)
   S.oggettiOrto = function (ortoId) {
     return S.db.oggetti.filter(function (o) {
       return o.ortoId === ortoId;
+    }).sort(function (a, b) {
+      return L.cmpText(a.nome, b.nome);
     });
   };
   S.trattSolchi = function (ortoId) {

@@ -56,7 +56,7 @@
 
   // ---------- Orti ----------
   S.orto = (id) => byId('orti', id);
-  S.orti = () => L.sortBy(S.db.orti, (o) => o.nome.toLowerCase());
+  S.orti = () => S.db.orti.slice().sort((a, b) => L.cmpText(a.nome, b.nome));
   S.addOrto = (o) => { o.id = S.id(); S.db.orti.push(o); S.save(); return o; };
   S.updateOrto = () => S.save();
   S.deleteOrto = (id) => {
@@ -72,7 +72,7 @@
     S.save();
   };
   S.coltivazioni = (ortoId) => L.sortBy(S.db.coltivazioni.filter((c) => c.ortoId === ortoId), (c) => c.data).reverse();
-  S.oggettiOrto = (ortoId) => S.db.oggetti.filter((o) => o.ortoId === ortoId);
+  S.oggettiOrto = (ortoId) => S.db.oggetti.filter((o) => o.ortoId === ortoId).sort((a, b) => L.cmpText(a.nome, b.nome));
   S.trattSolchi = (ortoId) => S.db.trattSolco.filter((t) => t.ortoId === ortoId);
   S.trattVerdure = (ortoId) => S.db.trattVerdura.filter((t) => t.ortoId === ortoId);
   S.raccoltiOrto = (ortoId) => S.db.raccolti.filter((r) => r.ortoId === ortoId);

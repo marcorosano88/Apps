@@ -108,6 +108,19 @@
   };
 
   /** Menu che si apre toccando una verdura. Ritorna true se qualcosa è cambiato. */
+  // Tocco su un'attività del calendario: segnala come fatta, rimanda oppure apri la verdura.
+  V.menuAttivita = async (a, aggiorna) => {
+    const oggi = L.today();
+    const voci = [{ label: '✅ Fatto', value: 'f' }, { label: 'Rimanda di 1 giorno', value: 1 }, { label: 'Rimanda di 3 giorni', value: 3 }, { label: 'Rimanda di 1 settimana', value: 7 }, { label: 'Rimanda di 1 mese', value: 30 }];
+    if (a.coltId != null) voci.push({ label: '🌱 Apri la verdura', value: 'a' });
+    const s = await UI.sheet(a.titolo, voci, { cancel: 'Annulla' });
+    if (s == null) return;
+    if (s === 'a') { await V.menuVerdura(a.coltId); return; }
+    if (s === 'f') L.fattaAttivita(S.set(), a, oggi); else L.rimandaAttivita(S.set(), a, L.add(oggi, s));
+    S.save();
+    aggiorna();
+  };
+
   V.menuVerdura = async (coltId) => {
     const c = S.get('coltivazioni', coltId);
     if (!c) return false;
@@ -425,11 +438,13 @@
       const statoMeteo = h('p', { class: 'note small' });
       root.append(statoMeteo);
       let meteoDi = (o) => { const p = L.posizione(o); return p ? ST.leggiCache(p) : null; };
+      const ripristina = h('button', { class: 'btn', text: '↩️ Ripristina attività fatte o rimandate', onclick: async () => { L.ripristinaAttivita(S.set()); S.save(); mostra(); } });
+      root.append(ripristina);
       const mostra = () => {
         const oggi = L.today();
-        const att = L.costruisciAttivita(S.db, oggi, meteoDi, S.set().annGiorni);
+        ripristina.style.display = L.quanteAttivitaNascoste(S.set(), oggi) ? '' : 'none';
+        const att = L.applicaStatoAttivita(L.costruisciAttivita(S.db, oggi, meteoDi, S.set().annGiorni, S.set().annIntelligente), S.set(), oggi);
         const oid = st.orto;
-        const fascia = (d) => (d <= oggi ? '⚠️ Da fare ora' : L.diff(d, oggi) <= 7 ? '📆 Questa settimana' : L.diff(d, oggi) <= 30 ? '🗓️ Prossimi 30 giorni' : '⏳ Più avanti');
         UI.clear(lista);
         let n = 0;
         for (const o of orti.filter((x) => !oid || x.id === oid)) {
@@ -437,9 +452,12 @@
           if (!righe.length) continue;
           n++;
           lista.append(h('h3', { class: 'grp', text: `🌱 ${o.nome} (${righe.length})` }),
-            h('div', { class: 'card flush' }, righe.map((a) => h('button', { class: 'row', onclick: async () => { if (await V.menuVerdura(a.coltId)) { /* rerender automatico */ } } },
-              h('div', { class: 'row-t', text: a.titolo }),
-              h('div', { class: 'row-s', text: `${fascia(a.data)} · ${L.fmt(a.data)} (${L.quando(a.data, oggi)}) · ${a.posto}` })))));
+            h('div', { class: 'card flush' }, L.righeAttivita(righe, oggi).map((g) => [
+              h('div', { class: 'row static' }, h('div', { class: 'row-t', text: g.titolo })),
+              // una riga per solco: «Solco 1 - 💧 Annaffia Pomodoro, 🧪 Concima Pomodoro»; ogni attività si tocca per il menu della verdura
+              g.luoghi.map((l) => h('div', { class: 'row static' },
+                h('span', { class: 'row-t', text: `${l.nome} - ` }),
+                l.attivita.map((a, i) => [i ? ', ' : '', h('button', { class: 'att-link', onclick: () => V.menuAttivita(a, mostra) }, g.f === 0 ? a.titolo : `${a.titolo} (${L.fmtDM(a.data)})`)])))])));
         }
         if (!n) lista.append(UI.card(h('div', { class: 'row-t', text: '📅 Non ci sono attività in programma' }), h('div', { class: 'row-s', text: 'Aggiungi delle verdure a un orto: qui comparirà quando annaffiare, concimare, trapiantare e raccogliere.' })));
         const luoghi = orti.map((o) => L.posizione(o)).filter(Boolean);

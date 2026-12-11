@@ -76,6 +76,7 @@ main > * + * { margin-top: 12px; }
 button.row:active { background: var(--sf2); }
 .row.static { cursor: default; }
 .row-t { font-weight: 600; }
+.att-link { background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; text-align: left; text-decoration: underline dotted; cursor: pointer; }
 .row-s { font-size: 14px; color: var(--mut); }
 .row-s.small, .small { font-size: 12.5px; }
 .row-gap { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }

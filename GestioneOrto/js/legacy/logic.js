@@ -311,9 +311,11 @@ function _iterableToArrayLimit(r, t) { var e = null == r ? null : "undefined" !=
   L.protetto = function (nomeTipo) {
     return L.tipo(nomeTipo).coperto;
   };
-  var numFinale = function numFinale(n) {
-    var m = /(\d+)\s*$/.exec(n);
-    return m ? parseInt(m[1], 10) : Number.MAX_SAFE_INTEGER;
+  // chiave di ordine «naturale»: i numeri hanno lo stesso numero di cifre, così «Vaschetta 2 da 4» viene prima di «Vaschetta 10 da 4»
+  var chiaveNaturale = function chiaveNaturale(n) {
+    return String(n || '').toLowerCase().replace(/\d+/g, function (m) {
+      return ('000000000000' + m).slice(-Math.max(12, m.length));
+    });
   };
   L.ordinaOggetti = function (oggetti) {
     return L.sortBy(oggetti, function (o) {
@@ -321,9 +323,7 @@ function _iterableToArrayLimit(r, t) { var e = null == r ? null : "undefined" !=
     }, function (o) {
       return o.alveoli || 0;
     }, function (o) {
-      return numFinale(o.nome);
-    }, function (o) {
-      return o.nome.toLowerCase();
+      return chiaveNaturale(o.nome);
     });
   };
   L.nomeSuggerito = function (tipo, esistenti) {

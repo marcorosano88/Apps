@@ -118,8 +118,9 @@
   L.tipoBase = (t) => t.nomeBase || t.nome;
   L.perSpazio = (balcone) => (balcone ? D.TIPI.filter((t) => !t.soloTerreno) : D.TIPI);
   L.protetto = (nomeTipo) => L.tipo(nomeTipo).coperto;
-  const numFinale = (n) => { const m = /(\d+)\s*$/.exec(n); return m ? parseInt(m[1], 10) : Number.MAX_SAFE_INTEGER; };
-  L.ordinaOggetti = (oggetti) => L.sortBy(oggetti, (o) => Math.max(0, D.TIPI.indexOf(L.tipo(o.tipo))), (o) => o.alveoli || 0, (o) => numFinale(o.nome), (o) => o.nome.toLowerCase());
+  // chiave di ordine «naturale»: i numeri hanno lo stesso numero di cifre, così «Vaschetta 2 da 4» viene prima di «Vaschetta 10 da 4»
+  const chiaveNaturale = (n) => String(n || '').toLowerCase().replace(/\d+/g, (m) => m.padStart(12, '0'));
+  L.ordinaOggetti = (oggetti) => L.sortBy(oggetti, (o) => Math.max(0, D.TIPI.indexOf(L.tipo(o.tipo))), (o) => o.alveoli || 0, (o) => chiaveNaturale(o.nome));
   L.nomeSuggerito = (tipo, esistenti) => {
     if (!tipo.ospita) return tipo.nome;
     const usati = new Set(esistenti.map((o) => o.nome.trim().toLowerCase()));

@@ -314,7 +314,16 @@ function _iterableToArrayLimit(r, t) { var e = null == r ? null : "undefined" !=
         return location.reload();
       }, 900);
     });
-    navigator.serviceWorker.register('sw.js').catch(function (e) {
+    navigator.serviceWorker.register('sw.js').then(function (reg) {
+      // Controlla subito e a ogni rientro in primo piano: su iOS l'app resta in background per giorni senza ricaricarsi.
+      var controlla = function controlla() {
+        return reg.update().catch(function () {});
+      };
+      controlla();
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible') controlla();
+      });
+    }).catch(function (e) {
       return console.warn('Service worker non registrato', e);
     });
   };

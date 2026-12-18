@@ -1309,13 +1309,32 @@ function _iterableToArrayLimit(r, t) { var e = null == r ? null : "undefined" !=
     navigator.serviceWorker.addEventListener('controllerchange', function () {
       if (!aveva || ricarica) return;
       ricarica = true;
-      location.reload();
+      avvisoAggiornamento();
+      setTimeout(function () {
+        return location.reload();
+      }, 900);
     });
     navigator.serviceWorker.register('sw.js').then(function (reg) {
-      return reg.update().catch(function () {});
+      // Controlla subito e a ogni rientro in primo piano: su iOS l'app resta in background per giorni senza ricaricarsi.
+      var controlla = function controlla() {
+        return reg.update().catch(function () {});
+      };
+      controlla();
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible') controlla();
+      });
     }).catch(function (e) {
       return console.warn('Service worker non registrato', e);
     });
+  }
+
+  // Messaggio breve (non bloccante) che precede il ricaricamento per nuova versione.
+  function avvisoAggiornamento() {
+    var t = document.createElement('div');
+    t.setAttribute('role', 'status');
+    t.textContent = 'App aggiornata: ricarico…';
+    t.style.cssText = 'position:fixed;left:50%;bottom:80px;transform:translateX(-50%);background:rgba(30,30,30,.92);color:#fff;padding:10px 16px;border-radius:20px;font-size:14px;z-index:9999;max-width:86vw;text-align:center;';
+    document.body.appendChild(t);
   }
   function sincronizzaCoda() {
     return _sincronizzaCoda.apply(this, arguments);

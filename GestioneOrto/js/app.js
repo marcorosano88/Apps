@@ -148,7 +148,12 @@
       UI.toast('App aggiornata: ricarico…');
       setTimeout(() => location.reload(), 900);
     });
-    navigator.serviceWorker.register('sw.js').catch((e) => console.warn('Service worker non registrato', e));
+    navigator.serviceWorker.register('sw.js').then((reg) => {
+      // Controlla subito e a ogni rientro in primo piano: su iOS l'app resta in background per giorni senza ricaricarsi.
+      const controlla = () => reg.update().catch(() => {});
+      controlla();
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') controlla(); });
+    }).catch((e) => console.warn('Service worker non registrato', e));
   };
 
   // ---------- Avvio ----------

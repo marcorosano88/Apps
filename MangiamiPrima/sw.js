@@ -1,5 +1,5 @@
 /* Mangiami Prima - service worker. Incrementare VERSIONE a ogni modifica dei file dell'app. */
-const VERSIONE = 'v1.3.16';
+const VERSIONE = 'v1.3.17';
 const CACHE = `mangiamiprima-${VERSIONE}`;
 const FILE = [
   './',

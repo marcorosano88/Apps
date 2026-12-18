@@ -500,28 +500,32 @@
         }
       })();
     } else if (st.sez === 'sem') {
-      const mese = L.today().getMonth() + 1;
-      const nomeMese = L.cap(D.MESI_LUNGHI[mese - 1]);
+      const meseOggi = L.today().getMonth() + 1;
       const abb = S.db.abbinamenti;
       let alMenoUno = false;
-      for (const orto of orti) {
-        const colt = S.db.coltivazioni.filter((c) => c.ortoId === orto.id);
-        const ogg = S.oggettiOrto(orto.id);
-        if (!L.haPosti(orto, colt, ogg)) continue;
-        alMenoUno = true;
-        const cl = L.clima(orto);
-        let sem = D.CATALOGO.filter((v) => L.siPuoSeminare(v, cl, mese));
-        if (L.isBalcone(orto)) sem = sem.filter((v) => L.adattaBalcone(v.nome, orto));
-        const prop = L.proponi(sem, orto, colt, ogg, abb);
-        const citta = orto.localita ? ` a ${orto.localita}` : '';
-        const titolo = L.isBalcone(orto) ? `🪴 A ${nomeMese} sul tuo balcone «${orto.nome}»${citta}${orto.esposizione ? ` (esposto a ${orto.esposizione})` : ''}` : `🌱 A ${nomeMese} nel tuo orto «${orto.nome}»${citta}`;
-        root.append(h('h3', { class: 'grp', text: titolo }),
-          h('div', { class: 'card flush' }, (prop.length ? prop : [{ titolo: 'Nessun posto adatto adesso', dettaglio: 'Solchi e contenitori sono occupati o le verdure di stagione non stanno bene accanto a quelle già piantate.' }])
-            .map((p) => h('div', { class: 'row static' }, h('div', { class: 'row-t', text: p.titolo }), h('div', { class: 'row-s', text: p.dettaglio })))));
+      // Mese attuale e mese successivo: per ogni mese, un elenco per ogni orto.
+      for (const mese of [meseOggi, (meseOggi % 12) + 1]) {
+        const nomeMese = L.cap(D.MESI_LUNGHI[mese - 1]);
+        for (const orto of orti) {
+          const colt = S.db.coltivazioni.filter((c) => c.ortoId === orto.id);
+          const ogg = S.oggettiOrto(orto.id);
+          if (!L.haPosti(orto, colt, ogg)) continue;
+          alMenoUno = true;
+          const cl = L.clima(orto);
+          let sem = D.CATALOGO.filter((v) => L.siPuoSeminare(v, cl, mese));
+          if (L.isBalcone(orto)) sem = sem.filter((v) => L.adattaBalcone(v.nome, orto));
+          const prop = L.proponi(sem, orto, colt, ogg, abb);
+          const citta = orto.localita ? ` a ${orto.localita}` : '';
+          const titolo = L.isBalcone(orto) ? `🪴 A ${nomeMese} sul tuo balcone «${orto.nome}»${citta}${orto.esposizione ? ` (esposto a ${orto.esposizione})` : ''}` : `🌱 A ${nomeMese} nel tuo orto «${orto.nome}»${citta}`;
+          root.append(h('h3', { class: 'grp', text: titolo }),
+            h('div', { class: 'card flush' }, (prop.length ? prop : [{ titolo: 'Nessun posto adatto adesso', dettaglio: 'Solchi e contenitori sono occupati o le verdure di stagione non stanno bene accanto a quelle già piantate.' }])
+              .map((p) => h('div', { class: 'row static' }, h('div', { class: 'row-t', text: p.titolo }), h('div', { class: 'row-s', text: p.dettaglio })))));
+        }
       }
       if (!alMenoUno) {
         if (orti.length === 0) {
-          const v = D.CATALOGO.filter((x) => L.siPuoSeminare(x, { sp: 0, sud: false }, mese));
+          const v = D.CATALOGO.filter((x) => L.siPuoSeminare(x, { sp: 0, sud: false }, meseOggi));
+          const nomeMese = L.cap(D.MESI_LUNGHI[meseOggi - 1]);
           root.append(h('h3', { class: 'grp', text: `✅ A ${nomeMese} puoi seminare (${v.length})` }),
             h('div', { class: 'card flush' }, v.map((x) => h('div', { class: 'row static' }, h('div', { class: 'row-t', text: `${x.emoji} ${x.nome}` }), h('div', { class: 'row-s', text: `${x.come} · mesi: ${x.mesi.slice().sort((a, b) => a - b).map((m) => D.MESI[m - 1]).join(', ')}` })))));
         } else root.append(h('h3', { class: 'grp', text: '🌱 Nel tuo orto' }), UI.card(h('div', { class: 'row-t', text: 'Indica i solchi del tuo orto' }),
